@@ -97,3 +97,11 @@ func validRefreshInterval(_ value: Int, allowed: [Int], fallback: Int) -> Int {
 func shouldAutoScan(enabled: Bool, visible: Bool, scanning: Bool, hasTargets: Bool) -> Bool {
     enabled && visible && !scanning && hasTargets
 }
+
+func formatScanTime(_ date: Date, timeZone: TimeZone = .current) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = timeZone
+    formatter.dateFormat = "HH:mm:ss"
+    return formatter.string(from: date)
+}

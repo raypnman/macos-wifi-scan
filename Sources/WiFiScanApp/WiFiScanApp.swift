@@ -271,7 +271,7 @@ struct ScannerView: View {
                 Button("Scan All") { model.scan(all: true) }.disabled(model.scanning)
                 Spacer()
                 if model.scanning { ProgressView().controlSize(.small); Text("Scanning…").font(.caption) }
-                else if let date = model.scannedAt { Text("Scanned \(date.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary) }
+                else if let date = model.scannedAt { Text("Scanned \(formatScanTime(date))").font(.caption).foregroundStyle(.secondary) }
             }
             refreshControls
             if let message = model.message { Text(message).font(.caption).foregroundStyle(.secondary) }

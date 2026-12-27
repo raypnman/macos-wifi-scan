@@ -24,3 +24,7 @@ precondition(!shouldAutoScan(enabled: true, visible: false, scanning: false, has
 precondition(!shouldAutoScan(enabled: true, visible: true, scanning: true, hasTargets: true))
 precondition(!shouldAutoScan(enabled: true, visible: true, scanning: false, hasTargets: false))
 print("PASS: adjustable intervals, opt-in visible-only scans and overlap prevention")
+
+let scanDate = Date(timeIntervalSince1970: 3661)
+precondition(formatScanTime(scanDate, timeZone: TimeZone(secondsFromGMT: 0)!) == "01:01:01")
+print("PASS: scan timestamp includes seconds")
