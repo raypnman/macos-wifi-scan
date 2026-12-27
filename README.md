@@ -1,2 +1,44 @@
-# macos-wifi-scan
-Native macOS Wi-Fi scanner with saved SSIDs, live channel/RSSI/SNR inspection, and a command-line companion.
+# macOS Wi-Fi Scan
+
+A small native macOS menu bar app and Swift CLI for inspecting Wi-Fi channels, frequency bands, signal (RSSI), noise, SNR, and the current connection. Save an editable list of SSIDs so you can scan the networks you care about without retyping them.
+
+The menu bar displays the current band, channel and RSSI. Click it to open the scanner, add/remove saved SSIDs, scan saved or all visible networks, and copy the result. Current-link readings refresh every three seconds. Active scans run only when requested.
+
+## Requirements
+
+- macOS 13 or later with Wi-Fi hardware (tested on macOS 27)
+- Xcode Command Line Tools (Swift compiler) to build: `xcode-select --install`
+
+## Build and install
+
+```sh
+make
+make test
+make install-app
+open "$HOME/Applications/Wi-Fi Scan.app"
+```
+
+The app lives in your menu bar, not the Dock. Install the CLI companion if desired:
+
+```sh
+make install
+```
+
+The default CLI install directory is `~/.local/bin`. Add it to your PATH if needed, or use the full path. Override with `make install PREFIX=/your/preferred/bin`. The app installs to `~/Applications` by default; override with `APP_DIR`.
+
+## CLI usage
+
+```sh
+wifi-scan add "Example Hotel" "Home WiFi"
+wifi-scan list
+wifi-scan
+wifi-scan scan "Another Network"
+wifi-scan status
+wifi-scan watch 3
+wifi-scan scan --all
+wifi-scan remove "Example Hotel"
+```
+
+The GUI and CLI share a local SSID list at `~/Library/Application Support/WiFiScan/ssids.json`. It is not part of the repository. `WIFI_SCAN_CONFIG` can override the config file for testing. Rows are sorted by RSSI (strongest first) for each SSID. `watch` only measures the current connection; press Ctrl-C to stop. Active scans do not request disconnection or association changes.
+
+macOS may redact SSID/BSSID in accordance with Location Services permissions. The tool reports redaction rather than bypassing it. No passwords, Wi-Fi setting changes, or telemetry.
