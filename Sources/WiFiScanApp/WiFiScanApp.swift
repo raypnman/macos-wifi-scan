@@ -1,5 +1,6 @@
 import AppKit
 import CoreWLAN
+import CoreLocation
 import Foundation
 import SwiftUI
 
@@ -66,7 +67,7 @@ func scanNetworks(_ ssids: [String], all: Bool) -> [ScanGroup] {
     } catch { return [ScanGroup(ssid: "Scan", points: [], error: error.localizedDescription)] }
 }
 
-@MainActor final class ScannerModel: ObservableObject {
+@MainActor final class ScannerModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var link = LinkReading()
     @Published var ssids: [String] = []
     @Published var groups: [ScanGroup] = []
@@ -74,13 +75,48 @@ func scanNetworks(_ ssids: [String], all: Bool) -> [ScanGroup] {
     @Published var message: String?
     @Published var scannedAt: Date?
     @Published var newSSID = ""
+    @Published private(set) var locationAuthorization: CLAuthorizationStatus = .notDetermined
+    private let locationManager = CLLocationManager()
     private var timer: Timer?
 
-    init() {
+    override init() {
+        super.init()
+        locationManager.delegate = self
+        locationAuthorization = locationManager.authorizationStatus
         reload()
         refreshLink()
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshLink() }
+        }
+    }
+    var locationAllowed: Bool {
+        locationAuthorization == .authorizedAlways
+    }
+    func requestLocationAccess() {
+        locationAuthorization = locationManager.authorizationStatus
+        switch locationAuthorization {
+        case .notDetermined:
+            // This runs only in response to the user's button click. Do not start
+            // location updates: authorization is needed by CoreWLAN for Wi-Fi IDs.
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            locationManager.requestWhenInUseAuthorization()
+        case .denied, .restricted:
+            message = "Enable Wi-Fi Scan in System Settings → Privacy & Security → Location Services."
+        default:
+            refreshLink()
+            message = "Location access allowed. Scan again to refresh BSSID and SSID."
+        }
+    }
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let previous = self.locationAuthorization
+            self.locationAuthorization = status
+            self.refreshLink()
+            if previous != status && self.locationAllowed {
+                self.message = "Location access allowed. Scan again to refresh BSSID and SSID."
+            }
         }
     }
     func refreshLink() { link = readLink() }
@@ -163,8 +199,15 @@ struct ScannerView: View {
             if let message = model.message { Text(message).font(.caption).foregroundStyle(.secondary) }
             Divider()
             resultsSection
-            Text("BSSID/SSID may be redacted by macOS privacy settings. Scans are on demand only.")
-                .font(.caption2).foregroundStyle(.secondary)
+            HStack(alignment: .center) {
+                Text(model.locationAllowed ? "Location access allowed. macOS may still redact Wi-Fi IDs." : "Location access is optional, for SSID/BSSID visibility only.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                if !model.locationAllowed {
+                    Button("Allow Location Access") { model.requestLocationAccess() }
+                        .controlSize(.small)
+                }
+            }
         }
         .padding(16)
         .frame(width: 565, height: 570)

@@ -19,7 +19,7 @@ $(BIN): $(CLI) $(SHARED)
 
 gui: $(GUI) $(SHARED) Resources/Info.plist
 	mkdir -p "$(APP)/Contents/MacOS"
-	$(SWIFTC) $(SWIFT_TARGET) -O -framework CoreWLAN -framework SwiftUI -framework AppKit -o "$(APP)/Contents/MacOS/WiFiScanApp" $(SHARED) $(GUI)
+	$(SWIFTC) $(SWIFT_TARGET) -O -framework CoreWLAN -framework SwiftUI -framework AppKit -framework CoreLocation -o "$(APP)/Contents/MacOS/WiFiScanApp" $(SHARED) $(GUI)
 	cp Resources/Info.plist "$(APP)/Contents/Info.plist"
 	codesign --force --sign - "$(APP)"
 
