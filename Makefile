@@ -33,6 +33,8 @@ install-app: gui
 
 test: $(BIN)
 	/bin/sh tests/config.sh "$(BIN)"
+	$(SWIFTC) $(SWIFT_TARGET) -framework CoreWLAN -o .build/copy-format-test $(SHARED) tests/copy-format/main.swift
+	.build/copy-format-test
 
 clean:
 	rm -f $(BIN)

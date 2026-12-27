@@ -150,10 +150,11 @@ func scanNetworks(_ ssids: [String], all: Bool) -> [ScanGroup] {
         }
     }
     func copyResults() {
-        let current = "Current: \(link.ssid ?? "(redacted)") | \(link.frequency) GHz ch\(link.channel) | RSSI \(signalText(link.rssi)) dBm | SNR \(snrText(link.rssi, link.noise)) dB"
+        refreshLink()
+        let current = formatCurrentWiFi(ssid: link.ssid, bssid: link.bssid, frequency: link.frequency, channel: link.channel, rssi: link.rssi, noise: link.noise)
         let output = groups.map { g in
             ([g.ssid] + g.points.map { p in
-                "  \(p.frequency) GHz ch\(p.channel) | \(p.bandwidth) MHz | RSSI \(p.rssi) dBm | SNR \(p.snr) dB | \(p.bssid ?? "(redacted)")"
+                "  \(p.frequency) GHz ch\(p.channel) | \(p.bandwidth) MHz | RSSI \(p.rssi) dBm | SNR \(p.snr) dB | \(p.bssid ?? "(redacted)")" + (isAssociatedAP(current: link.bssid, candidate: p.bssid) ? " [CURRENT]" : "")
             }).joined(separator: "\n")
         }.joined(separator: "\n")
         NSPasteboard.general.clearContents()
@@ -228,8 +229,12 @@ struct ScannerView: View {
                 metric("SNR", snrText(model.link.rssi, model.link.noise) + " dB")
                 metric("Width", model.link.bandwidth + " MHz")
             }
-            Text("Noise \(signalText(model.link.noise)) dBm  ·  Tx \(Int(model.link.txRate)) Mbps  ·  BSSID \(model.link.bssid ?? "(redacted)")")
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+            HStack {
+                Text("BSSID").foregroundStyle(.secondary)
+                Text(model.link.bssid ?? "(redacted)").fontWeight(.semibold).textSelection(.enabled)
+                Spacer()
+                Text("Noise \(signalText(model.link.noise)) dBm · Tx \(Int(model.link.txRate)) Mbps").foregroundStyle(.secondary)
+            }.font(.caption.monospacedDigit())
         }
         .padding(12)
         .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
@@ -287,6 +292,7 @@ struct ScannerView: View {
                             if let error = group.error { Text(error).font(.caption).foregroundStyle(.red) }
                             else if group.points.isEmpty { Text("No APs found").font(.caption).foregroundStyle(.secondary) }
                             ForEach(group.points) { p in
+                                let isCurrent = isAssociatedAP(current: model.link.bssid, candidate: p.bssid)
                                 HStack(spacing: 8) {
                                     column(p.frequency + "G", 51)
                                     column(p.channel, 32)
@@ -296,9 +302,14 @@ struct ScannerView: View {
                                         Text(signalText(p.rssi))
                                     }.foregroundStyle(signalColor(p.rssi)).frame(width: 65, alignment: .leading)
                                     column(signalText(p.noise), 54); column(p.snr, 40)
-                                    Text(p.bssid ?? "Redacted").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                    HStack(spacing: 5) {
+                                        Text(p.bssid ?? "Redacted").lineLimit(1)
+                                        if isCurrent { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor).help("Currently associated AP") }
+                                        Spacer(minLength: 0)
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
                                 }.font(.system(.caption, design: .monospaced)).padding(4)
-                                .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 4))
+                                .background(isCurrent ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 4))
+                                .accessibilityLabel(isCurrent ? "Current access point, \(p.bssid ?? "")" : "Access point, \(p.bssid ?? "redacted")")
                             }
                         }
                     }

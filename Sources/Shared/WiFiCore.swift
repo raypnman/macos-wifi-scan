@@ -75,3 +75,14 @@ func wifiInterface() throws -> CWInterface {
     guard iface.powerOn() else { throw CLIError.wifiOff }
     return iface
 }
+
+ 
+// Never infer the current AP from SSID or channel; require an actual BSSID match.
+func isAssociatedAP(current: String?, candidate: String?) -> Bool {
+    guard let current, let candidate, current.count == 17, candidate.count == 17,
+          current != "00:00:00:00:00:00" else { return false }
+    return current.caseInsensitiveCompare(candidate) == .orderedSame
+}
+func formatCurrentWiFi(ssid: String?, bssid: String?, frequency: String, channel: String, rssi: Int, noise: Int) -> String {
+    "Current: \(ssid ?? "(redacted)") | BSSID \(bssid ?? "(redacted)") | \(frequency) GHz ch\(channel) | RSSI \(signalText(rssi)) dBm | SNR \(snrText(rssi, noise)) dB"
+}
