@@ -86,3 +86,14 @@ func isAssociatedAP(current: String?, candidate: String?) -> Bool {
 func formatCurrentWiFi(ssid: String?, bssid: String?, frequency: String, channel: String, rssi: Int, noise: Int) -> String {
     "Current: \(ssid ?? "(redacted)") | BSSID \(bssid ?? "(redacted)") | \(frequency) GHz ch\(channel) | RSSI \(signalText(rssi)) dBm | SNR \(snrText(rssi, noise)) dB"
 }
+
+ 
+// Live link polling is lightweight; active Wi-Fi scans are more disruptive.
+let liveRefreshIntervals = [1, 2, 3, 5, 10, 15, 30, 60]
+let activeScanIntervals = [5, 10, 15, 30, 60, 120, 300]
+func validRefreshInterval(_ value: Int, allowed: [Int], fallback: Int) -> Int {
+    allowed.contains(value) ? value : fallback
+}
+func shouldAutoScan(enabled: Bool, visible: Bool, scanning: Bool, hasTargets: Bool) -> Bool {
+    enabled && visible && !scanning && hasTargets
+}

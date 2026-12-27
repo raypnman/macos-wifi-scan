@@ -67,6 +67,12 @@ func scanNetworks(_ ssids: [String], all: Bool) -> [ScanGroup] {
     } catch { return [ScanGroup(ssid: "Scan", points: [], error: error.localizedDescription)] }
 }
 
+enum AutoScanScope: String, CaseIterable, Identifiable {
+    case saved = "Saved"
+    case all = "All"
+    var id: String { rawValue }
+}
+
 @MainActor final class ScannerModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var link = LinkReading()
     @Published var ssids: [String] = []
@@ -77,16 +83,86 @@ func scanNetworks(_ ssids: [String], all: Bool) -> [ScanGroup] {
     @Published var newSSID = ""
     @Published private(set) var locationAuthorization: CLAuthorizationStatus = .notDetermined
     private let locationManager = CLLocationManager()
-    private var timer: Timer?
+    @Published var linkRefreshInterval: Int = 3 {
+        didSet {
+            UserDefaults.standard.set(linkRefreshInterval, forKey: "linkRefreshInterval")
+            restartLinkTimer()
+        }
+    }
+    @Published var scanRefreshInterval: Int = 15 {
+        didSet {
+            UserDefaults.standard.set(scanRefreshInterval, forKey: "scanRefreshInterval")
+            restartScanTimer()
+        }
+    }
+    @Published var autoScanEnabled = false {
+        didSet { restartScanTimer(immediate: autoScanEnabled) }
+    }
+    @Published var autoScanScope = AutoScanScope.saved {
+        didSet { restartScanTimer(immediate: autoScanEnabled) }
+    }
+    private var linkTimer: Timer?
+    private var scanTimer: Timer?
+    private var popoverVisible = false
 
     override init() {
         super.init()
         locationManager.delegate = self
         locationAuthorization = locationManager.authorizationStatus
+        linkRefreshInterval = validRefreshInterval(UserDefaults.standard.integer(forKey: "linkRefreshInterval"),
+                                                    allowed: liveRefreshIntervals, fallback: 3)
+        scanRefreshInterval = validRefreshInterval(UserDefaults.standard.integer(forKey: "scanRefreshInterval"),
+                                                    allowed: activeScanIntervals, fallback: 15)
         reload()
         refreshLink()
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refreshLink() }
+        restartLinkTimer()
+    }
+    private func restartLinkTimer() {
+        linkTimer?.invalidate()
+        let seconds = TimeInterval(validRefreshInterval(linkRefreshInterval, allowed: liveRefreshIntervals, fallback: 3))
+        let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                // Avoid querying CoreWLAN's interface while an active scan is in progress.
+                guard let self, !self.scanning else { return }
+                self.refreshLink()
+            }
+        }
+        linkTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+    private func restartScanTimer(immediate: Bool = false) {
+        scanTimer?.invalidate()
+        scanTimer = nil
+        guard autoScanEnabled, popoverVisible else { return }
+        if immediate { autoScanTick() }
+        guard autoScanEnabled, popoverVisible else { return }
+        let seconds = TimeInterval(validRefreshInterval(scanRefreshInterval, allowed: activeScanIntervals, fallback: 15))
+        let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.autoScanTick() }
+        }
+        scanTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+    private func autoScanTick() {
+        guard autoScanEnabled, popoverVisible else { return }
+        reload()
+        let hasTargets = autoScanScope == .all || !ssids.isEmpty
+        guard hasTargets else {
+            autoScanEnabled = false
+            message = "Auto Scan stopped: add saved SSIDs or choose All."
+            return
+        }
+        guard shouldAutoScan(enabled: autoScanEnabled, visible: popoverVisible, scanning: scanning, hasTargets: hasTargets) else { return }
+        scan(all: autoScanScope == .all)
+    }
+    func setPopoverVisible(_ visible: Bool) {
+        popoverVisible = visible
+        if visible {
+            reload(); refreshLink()
+        } else {
+            // Explicit on-demand mode; closing the popover stops future active scans.
+            autoScanEnabled = false
+            restartScanTimer()
         }
     }
     var locationAllowed: Bool {
@@ -197,6 +273,7 @@ struct ScannerView: View {
                 if model.scanning { ProgressView().controlSize(.small); Text("Scanning…").font(.caption) }
                 else if let date = model.scannedAt { Text("Scanned \(date.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary) }
             }
+            refreshControls
             if let message = model.message { Text(message).font(.caption).foregroundStyle(.secondary) }
             Divider()
             resultsSection
@@ -211,8 +288,39 @@ struct ScannerView: View {
             }
         }
         .padding(16)
-        .frame(width: 565, height: 570)
-        .onAppear { model.reload(); model.refreshLink() }
+        .frame(width: 565, height: 620)
+        .onAppear { model.setPopoverVisible(true) }
+        .onDisappear { model.setPopoverVisible(false) }
+    }
+    private var refreshControls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Live link").font(.caption.weight(.semibold))
+                Picker("Live link interval", selection: $model.linkRefreshInterval) {
+                    ForEach(liveRefreshIntervals, id: \.self) { seconds in
+                        Text("\(seconds)s").tag(seconds)
+                    }
+                }.labelsHidden().frame(width: 70).controlSize(.small)
+                Spacer()
+                Toggle("Auto Scan", isOn: $model.autoScanEnabled)
+                    .toggleStyle(.switch).controlSize(.small)
+                    .disabled(model.autoScanScope == .saved && model.ssids.isEmpty)
+                Picker("Auto scan scope", selection: $model.autoScanScope) {
+                    ForEach(AutoScanScope.allCases) { scope in
+                        Text(scope.rawValue).tag(scope)
+                    }
+                }.labelsHidden().frame(width: 78).controlSize(.small)
+                Picker("Auto scan interval", selection: $model.scanRefreshInterval) {
+                    ForEach(activeScanIntervals, id: \.self) { seconds in
+                        Text("\(seconds)s").tag(seconds)
+                    }
+                }.labelsHidden().frame(width: 76).controlSize(.small)
+            }
+            Text("Live link reads only. Auto Scan runs while this window is open; closes to stop.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(9)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
     }
     private var currentCard: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -220,7 +328,7 @@ struct ScannerView: View {
                 Circle().fill(signalColor(model.link.rssi)).frame(width: 9, height: 9)
                 Text(model.link.ssid ?? "Current connection").font(.headline).lineLimit(1)
                 Spacer()
-                Text(model.link.problem ?? "Live · refreshes every 3s").font(.caption).foregroundStyle(.secondary)
+                Text(model.link.problem ?? "Live · every \(model.linkRefreshInterval)s").font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
                 metric("Band", model.link.frequency + " GHz")

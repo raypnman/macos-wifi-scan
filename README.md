@@ -2,7 +2,7 @@
 
 A small native macOS menu bar app and Swift CLI for inspecting Wi-Fi channels, frequency bands, signal (RSSI), noise, SNR, and the current connection. Save an editable list of SSIDs so you can scan the networks you care about without retyping them.
 
-The menu bar displays the current band, channel and RSSI. Click it to open the scanner, add/remove saved SSIDs, scan saved or all visible networks, and copy the result with the associated BSSID. The currently associated AP is highlighted and marked in copied scan results when its BSSID is available. Current-link readings refresh every three seconds. Active scans run only when requested.
+The menu bar displays the current band, channel and RSSI. Click it to open the scanner, add/remove saved SSIDs, scan saved or all visible networks, and copy the result with the associated BSSID. The currently associated AP is highlighted and marked in copied scan results when its BSSID is available. Current-link readings refresh on a configurable 1–60 second interval (default 3s). Auto Scan is optional, off by default, and can scan Saved SSIDs or All with a configurable 5–300 second interval (default 15s). It only runs while the popover is open and stops when the popover closes; scans never overlap. The selected intervals are kept locally.
 
 ## Requirements
 
